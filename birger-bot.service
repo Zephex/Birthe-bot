@@ -1,0 +1,18 @@
+[Unit]
+Description=Birger bot - Discord Big Ben
+Documentation=https://github.com/Zephex/Birger-bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/birger-bot
+EnvironmentFile=%h/birger-bot/.env
+ExecStart=/usr/bin/node %h/birger-bot/bot.js
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

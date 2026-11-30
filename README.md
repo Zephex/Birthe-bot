@@ -25,6 +25,30 @@ Created this bot in about 45 minutes to make a funny tik tok. With that being sa
 - ## **Step 2**: In the project directory rename `.env.example` to just `.env`. Open the file with a text editor and replace the placeholder TOKEN, GUILD_ID, VOICE_CHANNEL_ID, TEXT_CHANNEL_ID(text channel is optional) with your own and save. See [this link](https://support.discord.com/hc/en-us/articles/206346498-Where-can-I-find-my-User-Server-Message-ID-) to learn how to get these id's. Set `MATCH_DINGS_WITH_HOUR=true` to have the bell ring once per hour number (e.g. 3 dings at 3:00).
 - ## **Step 3**: Start the bot by navigating in CMD prompt or terminal into the project dir and running `npm start` (or `node bot.js`), or using a process manager like [PM2](https://www.npmjs.com/package/pm2)
 
+# Running 24/7 with systemd
+
+The included [`birger-bot.service`](birger-bot.service) runs the bot as a systemd **user** service and restarts it automatically if it crashes or the machine reboots.
+
+1. Clone the repo to `~/birger-bot` and run `npm ci` there.
+2. Create `~/birger-bot/.env` from `.env.example` with your real token and IDs.
+3. Install and start the service:
+
+   ```sh
+   mkdir -p ~/.config/systemd/user
+   cp ~/birger-bot/birger-bot.service ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now birger-bot.service
+   ```
+
+4. Check it and follow logs:
+
+   ```sh
+   systemctl --user status birger-bot.service
+   journalctl --user -u birger-bot.service -f
+   ```
+
+On a headless server, enable lingering once so the service survives logout: `loginctl enable-linger "$USER"`.
+
 # Tutorial Video
 
 [![](https://res.cloudinary.com/marcomontalbano/image/upload/v1625043402/video_to_markdown/images/youtube--ObtVxV3g4aE-c05b58ac6eb4c4700831b2b3070cd403.jpg)](https://www.youtube.com/watch?v=ObtVxV3g4aE "Install Video")
