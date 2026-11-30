@@ -23,7 +23,11 @@ const {
 	GUILD_ID,
 	TEXT_CHANNEL_ID,
 	MATCH_DINGS_WITH_HOUR,
+	CHIME_FILE,
 } = process.env;
+
+// Relative paths are resolved inside the repo; absolute paths work too.
+const chimePath = path.resolve(__dirname, CHIME_FILE || 'bigben.mp3');
 
 // GuildVoiceStates is required to see who is currently in a voice channel.
 const client = new Client({
@@ -117,7 +121,7 @@ const playBigBen = async (hour) => {
 		let count = 0;
 		const playDing = () => {
 			count += 1;
-			const resource = createAudioResource(path.join(__dirname, 'bigben.mp3'), {
+			const resource = createAudioResource(chimePath, {
 				inputType: StreamType.Arbitrary,
 			});
 			player.play(resource);

@@ -7,6 +7,7 @@ Created this bot in about 45 minutes to make a funny tik tok. With that being sa
 
 ### Things to note
 - This bot is only setup currently to run in one server and that is whatever server you define. You could extend it to work in multiple guilds if you wanted.
+- Want a different sound? Put an audio file in the repo and set `CHIME_FILE` in `.env` to its filename (or use an absolute path). Any format ffmpeg can decode works — mp3, wav, ogg, flac, etc.
 - The bot keeps its presence set to `invisible`, so it appears offline in Discord while it is still connected and ringing.
 - By default the bot joins whichever voice channel has the most people in it when the bell rings (ignoring bot-only channels). Set `VOICE_CHANNEL_ID` in `.env` to restrict it to one specific channel instead. A Discord bot can only be in one voice channel at a time.
 - You could extend this bot to dynamically check the channels and join whatever channel has members in it. Note though a discord bot client can only connect to ONE voice channel at a time and cannot be in multiple.
