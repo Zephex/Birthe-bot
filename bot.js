@@ -22,12 +22,18 @@ const {
 	VOICE_CHANNEL_ID,
 	GUILD_ID,
 	TEXT_CHANNEL_ID,
-	MATCH_DINGS_WITH_HOUR,
+	DING_COUNT,
 	CHIME_FILE,
 } = process.env;
 
 // Relative paths are resolved inside the repo; absolute paths work too.
 const chimePath = path.resolve(__dirname, CHIME_FILE || 'bigben.mp3');
+
+// How many times the chime plays each hour (defaults to 2).
+const parsedDingCount = Number.parseInt(DING_COUNT, 10);
+const dingCount = Number.isFinite(parsedDingCount)
+	? Math.min(Math.max(parsedDingCount, 1), 24)
+	: 2;
 
 // GuildVoiceStates is required to see who is currently in a voice channel.
 const client = new Client({
@@ -40,8 +46,6 @@ const client = new Client({
 let guild, textChannel;
 let voiceChannels = [];
 let isPlaying = false;
-
-const matchDingsWithHour = MATCH_DINGS_WITH_HOUR === 'true';
 
 // Keep the bot looking offline in Discord while it is connected and working.
 const setPresence = (name, type, status) => {
@@ -98,9 +102,8 @@ const pickVoiceChannel = () => {
 		.sort((a, b) => b.members.size - a.members.size)[0] || null;
 };
 
-// Join the chosen channel and ring the bell, repeating up to the current hour
-// if MATCH_DINGS_WITH_HOUR is enabled.
-const playBigBen = async (hour) => {
+// Join the chosen channel and ring the bell DING_COUNT times.
+const playBigBen = async () => {
 	const voiceChannel = pickVoiceChannel();
 	if (!voiceChannel || isPlaying) return;
 	isPlaying = true;
@@ -121,6 +124,7 @@ const playBigBen = async (hour) => {
 		let count = 0;
 		const playDing = () => {
 			count += 1;
+			console.log(`  ding ${count}/${dingCount}`);
 			const resource = createAudioResource(chimePath, {
 				inputType: StreamType.Arbitrary,
 			});
@@ -134,7 +138,7 @@ const playBigBen = async (hour) => {
 		};
 
 		player.on(AudioPlayerStatus.Idle, () => {
-			if (matchDingsWithHour && count < hour) {
+			if (count < dingCount) {
 				playDing();
 			} else {
 				finish();
@@ -172,7 +176,7 @@ const task = cron.createTask('0 0 */1 * * *', async () => {
 		}
 	}
 
-	await playBigBen(hour);
+	await playBigBen();
 });
 
 // Return the 12-hour clock value, AM/PM and the machine's GMT offset.
@@ -194,7 +198,7 @@ const getTimeInfo = () => {
 //   systemctl --user kill -s SIGUSR1 birger-bot.service  -> ring the bell immediately
 process.on('SIGUSR1', () => {
 	console.log('Test trigger received');
-	playBigBen(getTimeInfo().hour);
+	playBigBen();
 });
 
 process.on('SIGUSR2', () => {
