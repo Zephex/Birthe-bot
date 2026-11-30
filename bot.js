@@ -5,6 +5,7 @@ const {
 	GatewayIntentBits,
 	EmbedBuilder,
 	ActivityType,
+	ChannelType,
 	Events,
 } = require('discord.js');
 const {
@@ -24,7 +25,7 @@ const {
 	MATCH_DINGS_WITH_HOUR,
 } = process.env;
 
-// GuildVoiceStates is required to read the members of a voice channel.
+// GuildVoiceStates is required to see who is currently in a voice channel.
 const client = new Client({
 	intents: [
 		GatewayIntentBits.Guilds,
@@ -32,7 +33,8 @@ const client = new Client({
 	],
 });
 
-let guild, voiceChannel, textChannel;
+let guild, textChannel;
+let voiceChannels = [];
 let isPlaying = false;
 
 const matchDingsWithHour = MATCH_DINGS_WITH_HOUR === 'true';
@@ -44,15 +46,26 @@ const setPresence = (name, type, status) => {
 	});
 };
 
-// When the bot comes online, check that the guild and channels are valid.
-// If they are not found the program exits rather than running a broken cron job.
+// When the bot comes online, resolve the guild and cache its voice channels.
+// Setting VOICE_CHANNEL_ID restricts the bot to that single channel; leaving
+// it empty lets the bot choose whichever channel has people in it at the hour.
 client.once(Events.ClientReady, async () => {
 	try {
 		guild = await client.guilds.fetch(GUILD_ID);
-		voiceChannel = await guild.channels.fetch(VOICE_CHANNEL_ID);
-		if (!voiceChannel || !voiceChannel.isVoiceBased()) {
-			throw new Error(`Voice channel ${VOICE_CHANNEL_ID} was not found or is not a voice channel`);
+		const channels = await guild.channels.fetch();
+
+		if (VOICE_CHANNEL_ID) {
+			const configured = channels.get(VOICE_CHANNEL_ID);
+			if (!configured || configured.type !== ChannelType.GuildVoice) {
+				throw new Error(`Voice channel ${VOICE_CHANNEL_ID} was not found or is not a voice channel`);
+			}
+			voiceChannels = [configured];
+		} else {
+			voiceChannels = [...channels.values()].filter(
+				(channel) => channel && channel.type === ChannelType.GuildVoice,
+			);
 		}
+
 		if (TEXT_CHANNEL_ID) {
 			try {
 				textChannel = await guild.channels.fetch(TEXT_CHANNEL_ID);
@@ -65,20 +78,29 @@ client.once(Events.ClientReady, async () => {
 		process.exit(1);
 	}
 
-	console.log('Big Ben Ready...');
+	console.log(`Big Ben Ready... watching ${voiceChannels.length} voice channel(s)`);
 	setPresence('the hour', ActivityType.Watching, 'idle');
 
 	// Only start the schedule once the channels have been resolved.
 	task.start();
 });
 
-// Play the bell once, then keep ringing until the count matches the hour
-// (if MATCH_DINGS_WITH_HOUR is enabled).
+// Pick the voice channel with the most non-bot members in it right now.
+// If every channel is empty, there is nothing to ring.
+const pickVoiceChannel = () => {
+	return voiceChannels
+		.filter((channel) => channel.members.filter((member) => !member.user.bot).size > 0)
+		.sort((a, b) => b.members.size - a.members.size)[0] || null;
+};
+
+// Join the chosen channel and ring the bell, repeating up to the current hour
+// if MATCH_DINGS_WITH_HOUR is enabled.
 const playBigBen = async (hour) => {
-	// Nothing to do if nobody is sitting in the configured voice channel.
-	if (voiceChannel.members.size < 1 || isPlaying) return;
+	const voiceChannel = pickVoiceChannel();
+	if (!voiceChannel || isPlaying) return;
 	isPlaying = true;
 
+	console.log(`Big Ben: ringing in "${voiceChannel.name}" (${voiceChannel.members.size} member(s))`);
 	setPresence('the big bell', ActivityType.Playing, 'online');
 
 	try {
@@ -129,7 +151,7 @@ const playBigBen = async (hour) => {
 // node-cron uses the machine's local timezone, as the original bot did.
 // createTask leaves the job stopped until the ready handler starts it.
 const task = cron.createTask('0 0 */1 * * *', async () => {
-	if (!voiceChannel) return;
+	if (!guild) return;
 
 	const { hour, amPm, timezoneOffsetString } = getTimeInfo();
 
