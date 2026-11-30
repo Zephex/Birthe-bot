@@ -1,6 +1,6 @@
 [Unit]
 Description=Birger bot - Discord Big Ben
-Documentation=https://github.com/Zephex/Birger-bot
+Documentation=https://github.com/Zephex/Birthe-bot
 After=network-online.target
 Wants=network-online.target
 
