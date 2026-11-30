@@ -39,6 +39,7 @@ let isPlaying = false;
 
 const matchDingsWithHour = MATCH_DINGS_WITH_HOUR === 'true';
 
+// Keep the bot looking offline in Discord while it is connected and working.
 const setPresence = (name, type, status) => {
 	client.user.setPresence({
 		activities: [{ name, type }],
@@ -79,7 +80,7 @@ client.once(Events.ClientReady, async () => {
 	}
 
 	console.log(`Big Ben Ready... watching ${voiceChannels.length} voice channel(s)`);
-	setPresence('the hour', ActivityType.Watching, 'idle');
+	setPresence('the hour', ActivityType.Watching, 'invisible');
 
 	// Only start the schedule once the channels have been resolved.
 	task.start();
@@ -101,7 +102,7 @@ const playBigBen = async (hour) => {
 	isPlaying = true;
 
 	console.log(`Big Ben: ringing in "${voiceChannel.name}" (${voiceChannel.members.size} member(s))`);
-	setPresence('the big bell', ActivityType.Playing, 'online');
+	setPresence('the big bell', ActivityType.Playing, 'invisible');
 
 	try {
 		const connection = joinVoiceChannel({
@@ -124,7 +125,7 @@ const playBigBen = async (hour) => {
 
 		const finish = () => {
 			connection.destroy();
-			setPresence('the hour', ActivityType.Watching, 'idle');
+			setPresence('the hour', ActivityType.Watching, 'invisible');
 			isPlaying = false;
 		};
 
@@ -143,7 +144,7 @@ const playBigBen = async (hour) => {
 		playDing();
 	} catch (error) {
 		console.error('Could not play Big Ben:', error);
-		setPresence('the hour', ActivityType.Watching, 'idle');
+		setPresence('the hour', ActivityType.Watching, 'invisible');
 		isPlaying = false;
 	}
 };
@@ -183,5 +184,23 @@ const getTimeInfo = () => {
 
 	return { hour, amPm, timezoneOffsetString };
 };
+
+// Local test hooks (do not affect the hourly schedule):
+//   systemctl --user kill -s SIGUSR2 birger-bot.service  -> log voice channel occupancy
+//   systemctl --user kill -s SIGUSR1 birger-bot.service  -> ring the bell immediately
+process.on('SIGUSR1', () => {
+	console.log('Test trigger received');
+	playBigBen(getTimeInfo().hour);
+});
+
+process.on('SIGUSR2', () => {
+	const occupied = voiceChannels.filter(
+		(channel) => channel.members.filter((member) => !member.user.bot).size > 0,
+	);
+	console.log(`Voice channel occupancy: ${occupied.length} occupied of ${voiceChannels.length}`);
+	for (const channel of occupied) {
+		console.log(`  ${channel.name}: ${channel.members.filter((member) => !member.user.bot).size}`);
+	}
+});
 
 client.login(TOKEN);

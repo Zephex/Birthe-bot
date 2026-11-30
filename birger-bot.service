@@ -11,8 +11,8 @@ EnvironmentFile=%h/birger-bot/.env
 ExecStart=/usr/bin/node %h/birger-bot/bot.js
 Restart=always
 RestartSec=10
-StandardOutput=journal
-StandardError=journal
+StandardOutput=append:%h/birger-bot/bot.log
+StandardError=append:%h/birger-bot/bot.log
 
 [Install]
 WantedBy=default.target
