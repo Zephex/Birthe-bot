@@ -24,6 +24,7 @@ const {
 	TEXT_CHANNEL_ID,
 	DING_COUNT,
 	CHIME_FILE,
+	CHIME_VOLUME,
 } = process.env;
 
 // Relative paths are resolved inside the repo; absolute paths work too.
@@ -34,6 +35,12 @@ const parsedDingCount = Number.parseInt(DING_COUNT, 10);
 const dingCount = Number.isFinite(parsedDingCount)
 	? Math.min(Math.max(parsedDingCount, 1), 24)
 	: 2;
+
+// 1 = full volume, 0.5 = half volume.
+const parsedVolume = Number.parseFloat(CHIME_VOLUME);
+const chimeVolume = Number.isFinite(parsedVolume)
+	? Math.min(Math.max(parsedVolume, 0), 1)
+	: 1;
 
 // GuildVoiceStates is required to see who is currently in a voice channel.
 const client = new Client({
@@ -124,10 +131,12 @@ const playBigBen = async () => {
 		let count = 0;
 		const playDing = () => {
 			count += 1;
-			console.log(`  ding ${count}/${dingCount}`);
+			console.log(`  ding ${count}/${dingCount} (volume ${Math.round(chimeVolume * 100)}%)`);
 			const resource = createAudioResource(chimePath, {
 				inputType: StreamType.Arbitrary,
+				inlineVolume: true,
 			});
+			resource.volume.setVolume(chimeVolume);
 			player.play(resource);
 		};
 
