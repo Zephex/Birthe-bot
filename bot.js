@@ -36,10 +36,10 @@ const dingCount = Number.isFinite(parsedDingCount)
 	? Math.min(Math.max(parsedDingCount, 1), 24)
 	: 2;
 
-// 1 = full volume, 0.5 = half volume.
+// 1 = full volume, 0.5 = half volume, 2 = double volume.
 const parsedVolume = Number.parseFloat(CHIME_VOLUME);
 const chimeVolume = Number.isFinite(parsedVolume)
-	? Math.min(Math.max(parsedVolume, 0), 1)
+	? Math.min(Math.max(parsedVolume, 0), 2)
 	: 1;
 
 // GuildVoiceStates is required to see who is currently in a voice channel.
