@@ -8,6 +8,10 @@ const {
 	ActivityType,
 	ChannelType,
 	Events,
+	REST,
+	Routes,
+	SlashCommandBuilder,
+	PermissionFlagsBits,
 } = require('discord.js');
 const {
 	joinVoiceChannel,
@@ -20,6 +24,7 @@ const cron = require('node-cron');
 
 const {
 	TOKEN,
+	CLIENT_ID,
 	VOICE_CHANNEL_ID,
 	GUILD_ID,
 	TEXT_CHANNEL_ID,
@@ -62,9 +67,21 @@ const bonusChance = Number.isFinite(parsedBonusChance)
 
 // 1 = full volume, 0.5 = half volume, 2 = double volume.
 const parsedVolume = Number.parseFloat(CHIME_VOLUME);
-const chimeVolume = Number.isFinite(parsedVolume)
+let chimeVolume = Number.isFinite(parsedVolume)
 	? Math.min(Math.max(parsedVolume, 0), 2)
 	: 1;
+
+// Persist a setting from a slash command back into .env so it survives restarts.
+const updateEnvValue = (key, value) => {
+	const envPath = path.join(__dirname, '.env');
+	let content = fs.readFileSync(envPath, 'utf8');
+	const pattern = new RegExp(`^${key}=.*$`, 'm');
+	content = pattern.test(content)
+		? content.replace(pattern, `${key}=${value}`)
+		: `${content.trimEnd()}\n${key}=${value}\n`;
+	fs.writeFileSync(envPath, content);
+	process.env[key] = String(value);
+};
 
 // GuildVoiceStates is required to see who is currently in a voice channel.
 const client = new Client({
@@ -84,6 +101,43 @@ const setPresence = (name, type, status) => {
 		activities: [{ name, type }],
 		status,
 	});
+};
+
+const adminPermissions = PermissionFlagsBits.ManageGuild;
+
+const commands = [
+	new SlashCommandBuilder()
+		.setName('ring')
+		.setDescription('Play a chime in the busiest voice channel right now')
+		.setDefaultMemberPermissions(adminPermissions)
+		.toJSON(),
+	new SlashCommandBuilder()
+		.setName('volume')
+		.setDescription('Set the chime volume (0-200 percent)')
+		.setDefaultMemberPermissions(adminPermissions)
+		.addIntegerOption((option) => option
+			.setName('percent')
+			.setDescription('Volume percentage')
+			.setRequired(true)
+			.setMinValue(0)
+			.setMaxValue(200))
+		.toJSON(),
+	new SlashCommandBuilder()
+		.setName('status')
+		.setDescription('Show the current bot settings')
+		.setDefaultMemberPermissions(adminPermissions)
+		.toJSON(),
+	new SlashCommandBuilder()
+		.setName('chimes')
+		.setDescription('List the chimes in the random pool')
+		.setDefaultMemberPermissions(adminPermissions)
+		.toJSON(),
+];
+
+const registerCommands = async () => {
+	const rest = new REST({ version: '10' }).setToken(TOKEN);
+	await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: commands });
+	console.log('Slash commands registered');
 };
 
 // When the bot comes online, resolve the guild and cache its voice channels.
@@ -121,6 +175,12 @@ client.once(Events.ClientReady, async () => {
 	console.log(`Big Ben Ready... watching ${voiceChannels.length} voice channel(s)`);
 	setPresence('the hour', ActivityType.Watching, 'invisible');
 
+	try {
+		await registerCommands();
+	} catch (error) {
+		console.error('Could not register slash commands:', error);
+	}
+
 	// Only start the schedule once the channels have been resolved.
 	task.start();
 });
@@ -137,7 +197,7 @@ const pickVoiceChannel = () => {
 // (different) chime.
 const playBigBen = async () => {
 	const voiceChannel = pickVoiceChannel();
-	if (!voiceChannel || isPlaying) return;
+	if (!voiceChannel || isPlaying) return false;
 	isPlaying = true;
 
 	const chime = getChime();
@@ -205,8 +265,68 @@ const playBigBen = async () => {
 		console.error('Could not play Big Ben:', error);
 		setPresence('the hour', ActivityType.Watching, 'invisible');
 		isPlaying = false;
+		return false;
 	}
+	return true;
 };
+
+const respond = (interaction, content) => (interaction.replied || interaction.deferred
+	? interaction.followUp({ content, ephemeral: true })
+	: interaction.reply({ content, ephemeral: true }));
+
+client.on(Events.InteractionCreate, async (interaction) => {
+	if (!interaction.isChatInputCommand()) return;
+
+	if (!interaction.memberPermissions?.has(adminPermissions)) {
+		return interaction.reply({ content: 'Only server admins can use these commands.', ephemeral: true });
+	}
+
+	try {
+		switch (interaction.commandName) {
+			case 'ring': {
+				const ringing = playBigBen();
+				await respond(interaction, ringing
+					? 'Ringing now!'
+					: 'Nobody is in a voice channel, or the bot is already ringing.');
+				break;
+			}
+			case 'volume': {
+				const percent = interaction.options.getInteger('percent');
+				chimeVolume = Math.min(Math.max(percent / 100, 0), 2);
+				updateEnvValue('CHIME_VOLUME', chimeVolume);
+				await respond(interaction, `Chime volume set to ${Math.round(chimeVolume * 100)}%.`);
+				break;
+			}
+			case 'status': {
+				const chimeNames = availableChimes.length
+					? availableChimes.map((file) => path.basename(file))
+					: [path.basename(fallbackChime)];
+				await respond(interaction, [
+					'**Birthe bot status**',
+					`Volume: ${Math.round(chimeVolume * 100)}%`,
+					`Main plays: ${dingCount}`,
+					`Bonus chime chance: ${Math.round(bonusChance * 100)}%`,
+					`Chimes: ${chimeNames.length}`,
+					`Voice mode: ${VOICE_CHANNEL_ID ? 'fixed channel' : 'busiest occupied channel'}`,
+					`Timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+				].join('\n'));
+				break;
+			}
+			case 'chimes': {
+				const names = availableChimes.length
+					? availableChimes.map((file) => path.basename(file))
+					: [path.basename(fallbackChime)];
+				await respond(interaction, `**Chimes (${names.length})**\n${names.join(', ')}`);
+				break;
+			}
+			default:
+				await respond(interaction, 'Unknown command.');
+		}
+	} catch (error) {
+		console.error('Slash command error:', error);
+		await respond(interaction, 'Something went wrong running that command.').catch(() => {});
+	}
+});
 
 // node-cron uses the machine's local timezone, as the original bot did.
 // createTask leaves the job stopped until the ready handler starts it.

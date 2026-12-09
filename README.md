@@ -56,6 +56,19 @@ The included [`birger-bot.service`](birger-bot.service) runs the bot as a system
 
 On a headless server, enable lingering once so the service survives logout: `loginctl enable-linger "$USER"`.
 
+# Slash commands
+
+The bot registers four guild commands, available to members with **Manage Server** permission:
+
+- `/ring` — play a chime in the busiest occupied voice channel right now
+- `/volume <percent>` — set volume from 0 to 200 percent (saved to `.env`)
+- `/status` — show current settings
+- `/chimes` — list the chimes in the random pool
+
+If the commands don't appear in Discord, re-authorize the bot with the `applications.commands` scope:
+
+<https://discord.com/oauth2/authorize?client_id=1576857137324236810&permissions=3230720&scope=bot%20applications.commands>
+
 # Testing
 
 With the service running, these local signals let you verify the bot without waiting for the hour:
