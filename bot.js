@@ -27,6 +27,7 @@ const {
 	CHIME_FILE,
 	CHIME_FILES,
 	CHIME_VOLUME,
+	BONUS_CHIME_CHANCE,
 } = process.env;
 
 // Relative paths are resolved inside the repo; absolute paths work too.
@@ -47,11 +48,17 @@ const getChime = () => availableChimes.length
 	? availableChimes[Math.floor(Math.random() * availableChimes.length)]
 	: fallbackChime;
 
-// How many times the chime plays each hour (defaults to 2).
+// How many times the first chime plays each hour (defaults to 1).
 const parsedDingCount = Number.parseInt(DING_COUNT, 10);
 const dingCount = Number.isFinite(parsedDingCount)
 	? Math.min(Math.max(parsedDingCount, 1), 24)
-	: 2;
+	: 1;
+
+// Chance of playing a second, different chime after the first one finishes.
+const parsedBonusChance = Number.parseFloat(BONUS_CHIME_CHANCE);
+const bonusChance = Number.isFinite(parsedBonusChance)
+	? Math.min(Math.max(parsedBonusChance, 0), 1)
+	: 0.25;
 
 // 1 = full volume, 0.5 = half volume, 2 = double volume.
 const parsedVolume = Number.parseFloat(CHIME_VOLUME);
@@ -126,7 +133,8 @@ const pickVoiceChannel = () => {
 		.sort((a, b) => b.members.size - a.members.size)[0] || null;
 };
 
-// Join the chosen channel and ring the bell DING_COUNT times.
+// Join the chosen channel, play the chime once, then roll for a rare second
+// (different) chime.
 const playBigBen = async () => {
 	const voiceChannel = pickVoiceChannel();
 	if (!voiceChannel || isPlaying) return;
@@ -148,10 +156,11 @@ const playBigBen = async () => {
 		connection.subscribe(player);
 
 		let count = 0;
-		const playDing = () => {
-			count += 1;
-			console.log(`  ding ${count}/${dingCount} (volume ${Math.round(chimeVolume * 100)}%)`);
-			const resource = createAudioResource(chime, {
+		let bonusRolled = false;
+
+		const playChime = (file, label) => {
+			console.log(`  ${label} (volume ${Math.round(chimeVolume * 100)}%)`);
+			const resource = createAudioResource(file, {
 				inputType: StreamType.Arbitrary,
 				inlineVolume: true,
 			});
@@ -167,17 +176,31 @@ const playBigBen = async () => {
 
 		player.on(AudioPlayerStatus.Idle, () => {
 			if (count < dingCount) {
-				playDing();
-			} else {
-				finish();
+				count += 1;
+				playChime(chime, `ding ${count}/${dingCount}`);
+				return;
 			}
+			if (!bonusRolled) {
+				bonusRolled = true;
+				if (Math.random() < bonusChance && availableChimes.length > 1) {
+					const others = availableChimes.filter((candidate) => candidate !== chime);
+					if (others.length > 0) {
+						const bonus = others[Math.floor(Math.random() * others.length)];
+						console.log(`  bonus chime (${Math.round(bonusChance * 100)}% chance): ${path.basename(bonus)}`);
+						playChime(bonus, 'bonus chime');
+						return;
+					}
+				}
+			}
+			finish();
 		});
 		player.on('error', (error) => {
 			console.error('Audio player error:', error);
 			finish();
 		});
 
-		playDing();
+		count = 1;
+		playChime(chime, `ding 1/${dingCount}`);
 	} catch (error) {
 		console.error('Could not play Big Ben:', error);
 		setPresence('the hour', ActivityType.Watching, 'invisible');
