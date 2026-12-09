@@ -95,7 +95,7 @@ let guild, textChannel;
 let voiceChannels = [];
 let isPlaying = false;
 
-// Keep the bot looking offline in Discord while it is connected and working.
+// Show the bot as online in Discord while it is connected and working.
 const setPresence = (name, type, status) => {
 	client.user.setPresence({
 		activities: [{ name, type }],
@@ -173,7 +173,7 @@ client.once(Events.ClientReady, async () => {
 	}
 
 	console.log(`Big Ben Ready... watching ${voiceChannels.length} voice channel(s)`);
-	setPresence('the hour', ActivityType.Watching, 'invisible');
+	setPresence('the hour', ActivityType.Watching, 'online');
 
 	try {
 		await registerCommands();
@@ -203,7 +203,7 @@ const playBigBen = async () => {
 	const chime = getChime();
 	console.log(`Big Ben: ringing in "${voiceChannel.name}" (${voiceChannel.members.size} member(s))`);
 	console.log(`  chime: ${path.basename(chime)}`);
-	setPresence('the big bell', ActivityType.Playing, 'invisible');
+	setPresence('the big bell', ActivityType.Playing, 'online');
 
 	try {
 		const connection = joinVoiceChannel({
@@ -230,7 +230,7 @@ const playBigBen = async () => {
 
 		const finish = () => {
 			connection.destroy();
-			setPresence('the hour', ActivityType.Watching, 'invisible');
+			setPresence('the hour', ActivityType.Watching, 'online');
 			isPlaying = false;
 		};
 
@@ -263,7 +263,7 @@ const playBigBen = async () => {
 		playChime(chime, `ding 1/${dingCount}`);
 	} catch (error) {
 		console.error('Could not play Big Ben:', error);
-		setPresence('the hour', ActivityType.Watching, 'invisible');
+		setPresence('the hour', ActivityType.Watching, 'online');
 		isPlaying = false;
 		return false;
 	}
