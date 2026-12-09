@@ -1,4 +1,5 @@
 require('dotenv').config();
+const fs = require('fs');
 const path = require('path');
 const {
 	Client,
@@ -24,11 +25,27 @@ const {
 	TEXT_CHANNEL_ID,
 	DING_COUNT,
 	CHIME_FILE,
+	CHIME_FILES,
 	CHIME_VOLUME,
 } = process.env;
 
 // Relative paths are resolved inside the repo; absolute paths work too.
-const chimePath = path.resolve(__dirname, CHIME_FILE || 'bigben.mp3');
+// CHIME_FILES is a comma-separated list: one is chosen at random each hour.
+const availableChimes = (CHIME_FILES || '')
+	.split(',')
+	.map((file) => file.trim())
+	.filter(Boolean)
+	.map((file) => path.resolve(__dirname, file))
+	.filter((file) => {
+		if (fs.existsSync(file)) return true;
+		console.warn(`Chime file not found, skipping: ${file}`);
+		return false;
+	});
+const fallbackChime = path.resolve(__dirname, CHIME_FILE || 'bigben.mp3');
+
+const getChime = () => availableChimes.length
+	? availableChimes[Math.floor(Math.random() * availableChimes.length)]
+	: fallbackChime;
 
 // How many times the chime plays each hour (defaults to 2).
 const parsedDingCount = Number.parseInt(DING_COUNT, 10);
@@ -115,7 +132,9 @@ const playBigBen = async () => {
 	if (!voiceChannel || isPlaying) return;
 	isPlaying = true;
 
+	const chime = getChime();
 	console.log(`Big Ben: ringing in "${voiceChannel.name}" (${voiceChannel.members.size} member(s))`);
+	console.log(`  chime: ${path.basename(chime)}`);
 	setPresence('the big bell', ActivityType.Playing, 'invisible');
 
 	try {
@@ -132,7 +151,7 @@ const playBigBen = async () => {
 		const playDing = () => {
 			count += 1;
 			console.log(`  ding ${count}/${dingCount} (volume ${Math.round(chimeVolume * 100)}%)`);
-			const resource = createAudioResource(chimePath, {
+			const resource = createAudioResource(chime, {
 				inputType: StreamType.Arbitrary,
 				inlineVolume: true,
 			});
